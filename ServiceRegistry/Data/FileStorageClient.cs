@@ -1,7 +1,10 @@
-﻿using ServiceRegistry.DomainModels;
+﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.HttpSys;
+using ServiceRegistry.DomainModels;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -24,18 +27,42 @@ namespace ServiceRegistry.Data
 
         public async Task<IReadOnlyList<Registration>> ReadDataAsync()
         {
-            await Task.Delay(_randomNetworkLatencySimulator.Next(2000));
+            int attempts = 0;
+            
+            const int responseThresholdMs = 500;
+            
+            const int maxAttempts = 3;
 
-            var json = await File.ReadAllTextAsync(_location);
-
-            var data = System.Text.Json.JsonSerializer.Deserialize(json, typeof(List<Registration>)) as List<Registration>;
-
-            if (data == null)
+            // Simulate network latency with retries to target less than 500ms response time
+            do
             {
-                throw new Exception("The file data failed to deserialize.");
-            }
+                var startTime = DateTime.UtcNow;
 
-            return data;
+                await Task.Delay(_randomNetworkLatencySimulator.Next(2000));
+
+                var json = await File.ReadAllTextAsync(_location);
+
+                var data = System.Text.Json.JsonSerializer.Deserialize(json, typeof(List<Registration>)) as List<Registration>;
+
+                if (data == null)
+                {
+                    throw new Exception("The file data failed to deserialize.");
+                }
+
+                var elapsedTimeMs = (DateTime.UtcNow - startTime).TotalMilliseconds;
+
+                if (elapsedTimeMs > responseThresholdMs)
+                {
+                    attempts++;
+                }
+                else
+                {
+                    return data;
+                }
+
+            } while (attempts < maxAttempts);
+            
+            throw new HttpRequestException("Internal server error: 500");
         }
 
         public async Task WriteDataAsync(IReadOnlyList<Registration> data)
