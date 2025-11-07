@@ -1,5 +1,6 @@
 ﻿using ServiceRegistry.DomainModels;
 using System.Threading.Tasks;
+using Polly;
 
 namespace ServiceRegistry.Data
 {
