@@ -11,6 +11,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Polly;
+using Polly.Retry;
+using Polly.Timeout;
+using System.Threading;
 
 namespace ServiceRegistry
 {
@@ -30,6 +34,15 @@ namespace ServiceRegistry
 
             services.AddSingleton<IStorageClient>(new FileStorageClient(@".\content\registrations.json"));
             services.AddTransient<IRegistrationsRepository, RegistrationsRepository>();
+
+            var retryOptions = Configuration.GetSection("Policies:RetryPattern").Get<PolicyOptions>();
+            
+            services.AddSingleton<IAsyncPolicy>(Policy
+                .TimeoutAsync(TimeSpan.FromMilliseconds(retryOptions.TimeoutMs), TimeoutStrategy.Pessimistic)
+                    .WrapAsync(
+                        Policy.Handle<Exception>()
+                            .RetryAsync(retryOptions.RetryCount)
+                    ));
         }
 
         // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
